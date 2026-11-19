@@ -1,0 +1,64 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    name: Analyze, test e APK release
+    runs-on: ubuntu-latest
+
+    steps:
+      # O app depende do plugin Futronic por caminho relativo (../futronic_fingerprint_scanner),
+      # então os dois repositórios ficam lado a lado no workspace.
+      - name: Checkout BioCaptureFront
+        uses: actions/checkout@v4
+        with:
+          path: BioCaptureFront
+
+      - name: Checkout plugin Futronic
+        uses: actions/checkout@v4
+        with:
+          repository: rwagnervm/futronic_fingerprint_scanner
+          path: futronic_fingerprint_scanner
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.4
+          channel: stable
+          cache: true
+
+      - name: Dependências
+        working-directory: BioCaptureFront
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: BioCaptureFront
+        run: flutter analyze
+
+      - name: Testes
+        working-directory: BioCaptureFront
+        run: flutter test
+
+      - name: APK release
+        working-directory: BioCaptureFront
+        # Secret opcional do repositório; sem ele o APK é gerado sem chave (a API protegida responde 401).
+        env:
+          BIOCAPTURE_API_KEY: ${{ secrets.BIOCAPTURE_API_KEY }}
+        run: flutter build apk --release --dart-define=BIOCAPTURE_API_KEY="$BIOCAPTURE_API_KEY"
+
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: biocapture-release-apk
+          path: BioCaptureFront/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
